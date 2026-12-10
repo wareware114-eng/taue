@@ -111,7 +111,11 @@ const ctx = cv.getContext("2d");
 let levelIdx = 0;
 let W, H, pondSet, total;
 let pos, dir, planted, history; // planted: Set("x,y"), history: 移動履歴
-let animFrom, animTo, animT;     // 移動アニメーション
+let animFrom, animTo, animStart; // 移動アニメーション（時刻ベース）
+let moveQueue = [];              // 移動中の入力バッファ
+let dispAngle = 0, targetAngle = 0; // 表示角度（なめらかに回転）
+let rafId = null;
+const ANIM_MS = 170;             // 1マス移動にかかる時間
 let startedAt, elapsed, timerId, finished;
 
 const key = (x, y) => x + "," + y;
@@ -120,24 +124,37 @@ const inField = (x, y) => x >= 0 && y >= 0 && x < W && y < H;
 // ===== ドット絵：田植え機スプライト（上から見た図・右向き） =====
 // 文字 = パレットのキー。 '.' は透明
 const SPRITE = [
-  "................",
-  "....kkkkkk......",
-  "...kwwwwwwk..tt.",
-  "..kwrrrrrrwk.ttt",
-  "..kwrRRRRrwktttt",
-  ".kkwrRRRRrwkktt.",
-  ".kwwrrrrrrwwk...",
-  ".kwk......kwk...",
-  ".kkk.gggg.kkk...",
-  "...kggggggk.....",
-  "...kggggggk.....",
-  "....kkkkkk......",
+  "........kkkkkk..................",
+  "........kBttBk..................",
+  "kk......kBttBk..................",
+  "Tk.kkkkkkBttBk..TTTT......kkkkk.",
+  "kk.kGgGgkkkkkk..TTTT......kBtBk.",
+  "kk.kgggggktkkkkkkkkk......kBtBk.",
+  "Tk.kGgGgGktkRRRRRRRkkkkkkkkkkkk.",
+  "kk.kgggggktkRRRRRRRkkrrrrrrk....",
+  "kk.kGgGgGktkkkkRRRRkkrrrrrrkkk..",
+  "Tk.kgggggktkkkkkkkkkkrrrrrrkkk..",
+  "kk.kGgGgGktkkkyyyykkkwwwwwwkkk..",
+  "kk.kGGGGGktkkkyssykkkwtwtwtkky..",
+  "Tk.kGGGGGktkkkyssykkkwtwtwtkky..",
+  "kk.kgggggktkkkyyyykkkwwwwwwkkk..",
+  "kk.kGgGgGktkkkkkkkkkkrrrrrrkkk..",
+  "Tk.kgggggktkkkkRRRRkkrrrrrrkkk..",
+  "kk.kGgGgGktkRRRRRRRkkrrrrrrk....",
+  "kk.kgggggktkRRRRRRRkkkkkkkkkkkk.",
+  "Tk.kGgGgGktkkkkkkkkk......kBtBk.",
+  "kk.kggggkkkkkk..TTTT......kBtBk.",
+  "kk.kkkkkkBttBk..TTTT......kkkkk.",
+  "Tk......kBttBk..................",
+  "........kBttBk..................",
+  "........kkkkkk..................",
 ];
 const PALETTE = {
-  k: "#22252a", w: "#f4f6f4", r: "#d8402e", R: "#a82a1e",
-  t: "#9aa3ab", g: "#58b368",
+  k: "#22252a", B: "#33383f", w: "#f4f6f4", r: "#d8402e", R: "#a82a1e",
+  t: "#9aa3ab", T: "#6b7278", g: "#58b368", G: "#2e7d32",
+  y: "#f2d06b", s: "#f2c49b",
 };
-const SPR_W = 16, SPR_H = 12;
+const SPR_W = 32, SPR_H = 24;
 
 // 方向ごとの回転角（スプライトは右向きが基準）
 const ANG = { right: 0, down: Math.PI / 2, left: Math.PI, up: -Math.PI / 2 };
@@ -152,7 +169,8 @@ function loadLevel(idx) {
   dir = "right";
   planted = new Set([key(pos.x, pos.y)]);
   history = [];
-  animFrom = { ...pos }; animTo = { ...pos }; animT = 1;
+  animFrom = { ...pos }; animTo = { ...pos }; animStart = null;
+  moveQueue = []; dispAngle = targetAngle = ANG[dir];
   startedAt = null; elapsed = 0; finished = false;
   clearInterval(timerId);
   cv.width = W * CELL; cv.height = H * CELL;
@@ -161,7 +179,8 @@ function loadLevel(idx) {
   document.getElementById("prevBtn").disabled = idx === 0;
   document.getElementById("nextBtn").disabled = idx === LEVELS.length - 1;
   setMsg("田植え開始！ 矢印キーで動いてみよう", "");
-  updateHud(); draw(performance.now());
+  updateHud();
+  if (rafId === null) rafId = requestAnimationFrame(draw); // 常時描画ループ
 }
 
 function setMsg(text, cls) {
@@ -183,21 +202,27 @@ function canGo(nx, ny) {
 
 function tryMove(name) {
   if (finished) return;
-  if (animT < 1) { animT = 1; animFrom = { ...animTo }; } // アニメ中でも入力を受け付ける
+  if (animStart !== null) {           // 移動中は入力をためておく
+    if (moveQueue.length < 3) moveQueue.push(name);
+    return;
+  }
+  doMove(name);
+}
+
+function doMove(name) {
   const [dx, dy] = DIRS[name];
   const nx = pos.x + dx, ny = pos.y + dy;
-  dir = name;
-  if (!canGo(nx, ny)) { draw(performance.now()); return; } // 向きだけ変える
+  dir = name; targetAngle = ANG[name];
+  if (!canGo(nx, ny)) return; // 向きだけ変える（回転はなめらかに追従）
   if (!startedAt) {
     startedAt = Date.now();
     timerId = setInterval(() => { elapsed = Date.now() - startedAt; updateHud(); }, 250);
   }
-  animFrom = { ...pos }; animTo = { x: nx, y: ny }; animT = 0;
+  animFrom = { ...pos }; animTo = { x: nx, y: ny }; animStart = performance.now();
   pos = { x: nx, y: ny };
   planted.add(key(nx, ny));
   history.push(name);
   updateHud();
-  draw(performance.now()); // 移動アニメーション開始（これがないとanimTが0のまま止まる）
   if (planted.size === total) {
     finished = true; clearInterval(timerId);
     elapsed = Date.now() - startedAt; updateHud();
@@ -218,7 +243,8 @@ function undo() {
   planted.delete(key(pos.x, pos.y));
   pos = { x: pos.x - DIRS[last][0], y: pos.y - DIRS[last][1] };
   dir = last;
-  animFrom = { ...pos }; animTo = { ...pos }; animT = 1;
+  animFrom = { ...pos }; animTo = { ...pos }; animStart = null;
+  moveQueue = []; dispAngle = targetAngle = ANG[dir];
   finished = false;
   setMsg("", "");
   updateHud(); draw(performance.now());
@@ -258,7 +284,7 @@ function drawCell(x, y) {
 }
 
 function drawMachine(cx, cy, angle) {
-  const scale = 2.6; // スプライト1ドット = 2.6px
+  const scale = 2.3; // 32x24ドット × 2.3 ≒ 74x55px（1マスより大きく表示）
   ctx.save();
   ctx.translate(cx, cy);
   ctx.rotate(angle);
@@ -276,19 +302,30 @@ function drawMachine(cx, cy, angle) {
 }
 
 function draw(now) {
+  rafId = requestAnimationFrame(draw); // 常時描画（なめらかな動きのため）
+  // 移動が終わっていたら、ためた入力を次に実行
+  if (animStart !== null && now - animStart >= ANIM_MS) {
+    animStart = null; animFrom = { ...animTo };
+    if (moveQueue.length && !finished) doMove(moveQueue.shift());
+  }
   ctx.clearRect(0, 0, cv.width, cv.height);
   for (let y = 0; y < H; y++)
     for (let x = 0; x < W; x++)
       pondSet.has(key(x, y)) ? drawPond(x, y) : drawCell(x, y);
 
-  // 移動アニメーション（120ms）
-  if (animT < 1) {
-    animT = Math.min(1, animT + 1 / 8);
-    requestAnimationFrame(draw);
-  }
-  const ex = animFrom.x + (animTo.x - animFrom.x) * animT;
-  const ey = animFrom.y + (animTo.y - animFrom.y) * animT;
-  drawMachine(ex * CELL + CELL / 2, ey * CELL + CELL / 2, ANG[dir]);
+  // 位置：時刻ベース＋smoothstepイージングでなめらかに
+  let t = animStart === null ? 1 : Math.min(1, (now - animStart) / ANIM_MS);
+  const e = t * t * (3 - 2 * t);
+  const ex = animFrom.x + (animTo.x - animFrom.x) * e;
+  const ey = animFrom.y + (animTo.y - animFrom.y) * e;
+
+  // 向き：最短回転で目標角度へなめらかに追従
+  let diff = ((targetAngle - dispAngle + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
+  dispAngle += diff * 0.22;
+  if (Math.abs(diff) < 0.001) dispAngle = targetAngle;
+
+  const bob = animStart === null ? 0 : Math.sin(now / 45) * 0.7; // 走行中の小さな振動
+  drawMachine(ex * CELL + CELL / 2, ey * CELL + CELL / 2 + bob, dispAngle);
 }
 
 // ===== 入力 =====
