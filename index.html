@@ -182,7 +182,8 @@ function canGo(nx, ny) {
 }
 
 function tryMove(name) {
-  if (finished || animT < 1) return;
+  if (finished) return;
+  if (animT < 1) { animT = 1; animFrom = { ...animTo }; } // アニメ中でも入力を受け付ける
   const [dx, dy] = DIRS[name];
   const nx = pos.x + dx, ny = pos.y + dy;
   dir = name;
@@ -196,6 +197,7 @@ function tryMove(name) {
   planted.add(key(nx, ny));
   history.push(name);
   updateHud();
+  draw(performance.now()); // 移動アニメーション開始（これがないとanimTが0のまま止まる）
   if (planted.size === total) {
     finished = true; clearInterval(timerId);
     elapsed = Date.now() - startedAt; updateHud();
@@ -211,7 +213,7 @@ function tryMove(name) {
 }
 
 function undo() {
-  if (!history.length || animT < 1) return;
+  if (!history.length) return;
   const last = history.pop();
   planted.delete(key(pos.x, pos.y));
   pos = { x: pos.x - DIRS[last][0], y: pos.y - DIRS[last][1] };
