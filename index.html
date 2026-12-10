@@ -1,0 +1,325 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>たうえ！ 〜一筆書き田植えゲーム〜</title>
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; }
+  body {
+    background:#2b4a2f;
+    background-image: radial-gradient(#35603b 15%, transparent 16%), radial-gradient(#35603b 15%, transparent 16%);
+    background-size: 32px 32px; background-position: 0 0, 16px 16px;
+    font-family: "Hiragino Maru Gothic ProN", "Hiragino Sans", "Noto Sans JP", sans-serif;
+    color:#fff; min-height:100vh; display:flex; flex-direction:column; align-items:center;
+    padding:12px 8px 24px; -webkit-user-select:none; user-select:none; touch-action: manipulation;
+  }
+  h1 { font-size: clamp(22px, 6vw, 34px); letter-spacing:.08em; text-shadow: 3px 3px 0 #16281a; }
+  h1 .rice { color:#aee97a; }
+  .sub { font-size:13px; opacity:.9; margin:4px 0 10px; text-align:center; line-height:1.6; }
+  #hud {
+    display:flex; gap:8px; flex-wrap:wrap; justify-content:center; margin-bottom:10px;
+  }
+  .chip {
+    background:#16281a; border:2px solid #6aa84f; border-radius:8px;
+    padding:5px 12px; font-size:14px; min-width:92px; text-align:center;
+  }
+  .chip b { color:#ffe066; font-size:16px; }
+  #wrap { position:relative; }
+  canvas {
+    background:#7ec8e3; border:4px solid #16281a; border-radius:6px;
+    image-rendering: pixelated; image-rendering: crisp-edges;
+    max-width:94vw; height:auto; display:block; touch-action:none;
+  }
+  #msg {
+    margin:12px 0 4px; min-height:28px; font-size:17px; font-weight:bold; text-align:center;
+    text-shadow:2px 2px 0 #16281a;
+  }
+  #msg.win { color:#ffe066; }
+  #msg.dead { color:#ff9d9d; }
+  .btns { display:flex; gap:8px; flex-wrap:wrap; justify-content:center; margin-top:8px; }
+  button {
+    font-family:inherit; font-size:15px; font-weight:bold; cursor:pointer;
+    background:#6aa84f; color:#fff; border:2px solid #16281a; border-radius:8px;
+    padding:8px 16px; box-shadow:0 3px 0 #16281a;
+  }
+  button:active { transform:translateY(2px); box-shadow:0 1px 0 #16281a; }
+  button.sub2 { background:#4a7fb5; }
+  button.warn { background:#b5544a; }
+  button:disabled { opacity:.45; cursor:default; }
+  #dpad {
+    margin-top:14px; display:grid; grid-template-columns:repeat(3,56px); grid-template-rows:repeat(3,56px);
+    gap:4px; justify-content:center;
+  }
+  #dpad button { font-size:22px; padding:0; background:#3d6b41; }
+  #dpad .blank { visibility:hidden; }
+  .howto { margin-top:16px; font-size:12.5px; line-height:1.8; opacity:.92; text-align:center; max-width:520px; }
+  kbd {
+    background:#16281a; border:1px solid #6aa84f; border-bottom-width:3px; border-radius:4px;
+    padding:0 6px; font-family:inherit; font-size:12px;
+  }
+</style>
+</head>
+<body>
+  <h1>🌾 たうえ！ <span class="rice">一筆書き田植え</span></h1>
+  <p class="sub">田植え機を動かして、通ったマスに苗を植えよう。<br>
+  <b>一度植えたマスには二度と入れない</b>＝一筆書きで田んぼぜんぶに植えるのがルール！</p>
+
+  <div id="hud">
+    <div class="chip">ステージ <b id="lvName">1</b></div>
+    <div class="chip">植えた苗 <b><span id="planted">0</span>/<span id="total">0</span></b></div>
+    <div class="chip">タイム <b id="time">0:00</b></div>
+    <div class="chip">手数 <b id="moves">0</b></div>
+  </div>
+
+  <div id="wrap"><canvas id="game" width="480" height="400"></canvas></div>
+  <div id="msg"></div>
+
+  <div class="btns">
+    <button id="undoBtn">↩ もどる (Z)</button>
+    <button id="resetBtn" class="warn">最初から (R)</button>
+    <button id="prevBtn" class="sub2">◀ 前の田んぼ</button>
+    <button id="nextBtn" class="sub2">次の田んぼ ▶</button>
+  </div>
+
+  <div id="dpad">
+    <span class="blank"></span><button data-dir="up">▲</button><span class="blank"></span>
+    <button data-dir="left">◀</button><button data-dir="down">▼</button><button data-dir="right">▶</button>
+    <span class="blank"></span><span class="blank"></span><span class="blank"></span>
+  </div>
+
+  <p class="howto">
+    操作： <kbd>↑</kbd><kbd>↓</kbd><kbd>←</kbd><kbd>→</kbd> / <kbd>WASD</kbd> で移動、<kbd>Z</kbd> もどる、<kbd>R</kbd> リセット。<br>
+    スマホはスワイプか方向ボタンでも動かせます。池（青いマス）には入れません。<br>
+    行き止まりになったら「もどる」か「最初から」でやり直そう。
+  </p>
+
+<script>
+"use strict";
+// ===== ステージ定義 =====
+// pond: 池（入れないマス）。どのステージも一筆書きで全マスを回れることを確認済み。
+const LEVELS = [
+  { name: "1 田んぼデビュー", w: 6,  h: 5, pond: [], start: [0, 0] },
+  { name: "2 池のある田んぼ", w: 8,  h: 6, pond: [[5,0],[6,0],[7,0],[5,1],[6,1],[7,1]], start: [0, 0] },
+  { name: "3 大きな田んぼ",   w: 10, h: 7, pond: [[6,0],[7,0],[8,0],[9,0],[6,1],[7,1],[8,1],[9,1]], start: [0, 0] },
+];
+
+const CELL = 48;               // 1マスの論理サイズ(px)
+const cv = document.getElementById("game");
+const ctx = cv.getContext("2d");
+
+let levelIdx = 0;
+let W, H, pondSet, total;
+let pos, dir, planted, history; // planted: Set("x,y"), history: 移動履歴
+let animFrom, animTo, animT;     // 移動アニメーション
+let startedAt, elapsed, timerId, finished;
+
+const key = (x, y) => x + "," + y;
+const inField = (x, y) => x >= 0 && y >= 0 && x < W && y < H;
+
+// ===== ドット絵：田植え機スプライト（上から見た図・右向き） =====
+// 文字 = パレットのキー。 '.' は透明
+const SPRITE = [
+  "................",
+  "....kkkkkk......",
+  "...kwwwwwwk..tt.",
+  "..kwrrrrrrwk.ttt",
+  "..kwrRRRRrwktttt",
+  ".kkwrRRRRrwkktt.",
+  ".kwwrrrrrrwwk...",
+  ".kwk......kwk...",
+  ".kkk.gggg.kkk...",
+  "...kggggggk.....",
+  "...kggggggk.....",
+  "....kkkkkk......",
+];
+const PALETTE = {
+  k: "#22252a", w: "#f4f6f4", r: "#d8402e", R: "#a82a1e",
+  t: "#9aa3ab", g: "#58b368",
+};
+const SPR_W = 16, SPR_H = 12;
+
+// 方向ごとの回転角（スプライトは右向きが基準）
+const ANG = { right: 0, down: Math.PI / 2, left: Math.PI, up: -Math.PI / 2 };
+const DIRS = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] };
+
+function loadLevel(idx) {
+  const lv = LEVELS[idx];
+  W = lv.w; H = lv.h;
+  pondSet = new Set(lv.pond.map(([x, y]) => key(x, y)));
+  total = W * H - pondSet.size;
+  pos = { x: lv.start[0], y: lv.start[1] };
+  dir = "right";
+  planted = new Set([key(pos.x, pos.y)]);
+  history = [];
+  animFrom = { ...pos }; animTo = { ...pos }; animT = 1;
+  startedAt = null; elapsed = 0; finished = false;
+  clearInterval(timerId);
+  cv.width = W * CELL; cv.height = H * CELL;
+  document.getElementById("lvName").textContent = lv.name;
+  document.getElementById("total").textContent = total;
+  document.getElementById("prevBtn").disabled = idx === 0;
+  document.getElementById("nextBtn").disabled = idx === LEVELS.length - 1;
+  setMsg("田植え開始！ 矢印キーで動いてみよう", "");
+  updateHud(); draw(performance.now());
+}
+
+function setMsg(text, cls) {
+  const m = document.getElementById("msg");
+  m.textContent = text; m.className = cls || "";
+}
+
+function updateHud() {
+  document.getElementById("planted").textContent = planted.size;
+  document.getElementById("moves").textContent = history.length;
+  const s = Math.floor(elapsed / 1000);
+  document.getElementById("time").textContent =
+    Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0");
+}
+
+function canGo(nx, ny) {
+  return inField(nx, ny) && !pondSet.has(key(nx, ny)) && !planted.has(key(nx, ny));
+}
+
+function tryMove(name) {
+  if (finished || animT < 1) return;
+  const [dx, dy] = DIRS[name];
+  const nx = pos.x + dx, ny = pos.y + dy;
+  dir = name;
+  if (!canGo(nx, ny)) { draw(performance.now()); return; } // 向きだけ変える
+  if (!startedAt) {
+    startedAt = Date.now();
+    timerId = setInterval(() => { elapsed = Date.now() - startedAt; updateHud(); }, 250);
+  }
+  animFrom = { ...pos }; animTo = { x: nx, y: ny }; animT = 0;
+  pos = { x: nx, y: ny };
+  planted.add(key(nx, ny));
+  history.push(name);
+  updateHud();
+  if (planted.size === total) {
+    finished = true; clearInterval(timerId);
+    elapsed = Date.now() - startedAt; updateHud();
+    setMsg("🎉 田植え完了！ " + LEVELS[levelIdx].name + " クリア！（" +
+      document.getElementById("time").textContent + " / " + history.length + "手）", "win");
+    if (levelIdx < LEVELS.length - 1)
+      setTimeout(() => setMsg("🎉 クリア！ 「次の田んぼ ▶」で次のステージへ", "win"), 50);
+  } else if (!Object.keys(DIRS).some(d => canGo(pos.x + DIRS[d][0], pos.y + DIRS[d][1]))) {
+    setMsg("💦 行き止まり…！ 「もどる」か「最初から」でやり直そう", "dead");
+  } else {
+    setMsg("", "");
+  }
+}
+
+function undo() {
+  if (!history.length || animT < 1) return;
+  const last = history.pop();
+  planted.delete(key(pos.x, pos.y));
+  pos = { x: pos.x - DIRS[last][0], y: pos.y - DIRS[last][1] };
+  dir = last;
+  animFrom = { ...pos }; animTo = { ...pos }; animT = 1;
+  finished = false;
+  setMsg("", "");
+  updateHud(); draw(performance.now());
+}
+
+// ===== 描画 =====
+function drawPond(x, y) {
+  const px = x * CELL, py = y * CELL;
+  ctx.fillStyle = "#57b6dd"; ctx.fillRect(px, py, CELL, CELL);
+  ctx.fillStyle = "#8fd4ef";
+  ctx.fillRect(px + 6, py + 10, 14, 4); ctx.fillRect(px + 26, py + 28, 14, 4);
+  ctx.fillStyle = "#3f97c4";
+  ctx.fillRect(px + 20, py + 20, 12, 4); ctx.fillRect(px + 4, py + 34, 10, 4);
+}
+
+function drawCell(x, y) {
+  const px = x * CELL, py = y * CELL;
+  const isPlanted = planted.has(key(x, y));
+  // 水田の土台（市松模様でドット感を出す）
+  ctx.fillStyle = (x + y) % 2 ? "#8a6b48" : "#96754e";
+  ctx.fillRect(px, py, CELL, CELL);
+  ctx.fillStyle = "rgba(140,200,230,0.35)"; // 水の膜
+  ctx.fillRect(px, py, CELL, CELL);
+  ctx.strokeStyle = "rgba(60,40,20,0.45)";
+  ctx.strokeRect(px + 0.5, py + 0.5, CELL - 1, CELL - 1);
+  if (isPlanted) {
+    // 苗（ドット絵の双葉）
+    const cx = px + CELL / 2, cy = py + CELL / 2;
+    ctx.fillStyle = "#2e7d32";
+    ctx.fillRect(cx - 2, cy - 2, 4, 10);          // 茎
+    ctx.fillStyle = "#58b368";
+    ctx.fillRect(cx - 9, cy - 10, 8, 5);          // 左の葉
+    ctx.fillRect(cx + 1, cy - 10, 8, 5);          // 右の葉
+    ctx.fillStyle = "#aee97a";
+    ctx.fillRect(cx - 7, cy - 9, 3, 2); ctx.fillRect(cx + 3, cy - 9, 3, 2);
+  }
+}
+
+function drawMachine(cx, cy, angle) {
+  const scale = 2.6; // スプライト1ドット = 2.6px
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.rotate(angle);
+  ctx.imageSmoothingEnabled = false;
+  const w = SPR_W * scale, h = SPR_H * scale;
+  for (let r = 0; r < SPR_H; r++) {
+    for (let c = 0; c < SPR_W; c++) {
+      const ch = SPRITE[r][c];
+      if (ch === "." || !PALETTE[ch]) continue;
+      ctx.fillStyle = PALETTE[ch];
+      ctx.fillRect(-w / 2 + c * scale, -h / 2 + r * scale, scale + 0.5, scale + 0.5);
+    }
+  }
+  ctx.restore();
+}
+
+function draw(now) {
+  ctx.clearRect(0, 0, cv.width, cv.height);
+  for (let y = 0; y < H; y++)
+    for (let x = 0; x < W; x++)
+      pondSet.has(key(x, y)) ? drawPond(x, y) : drawCell(x, y);
+
+  // 移動アニメーション（120ms）
+  if (animT < 1) {
+    animT = Math.min(1, animT + 1 / 8);
+    requestAnimationFrame(draw);
+  }
+  const ex = animFrom.x + (animTo.x - animFrom.x) * animT;
+  const ey = animFrom.y + (animTo.y - animFrom.y) * animT;
+  drawMachine(ex * CELL + CELL / 2, ey * CELL + CELL / 2, ANG[dir]);
+}
+
+// ===== 入力 =====
+const KEYMAP = {
+  ArrowUp: "up", ArrowDown: "down", ArrowLeft: "left", ArrowRight: "right",
+  w: "up", s: "down", a: "left", d: "right",
+  W: "up", S: "down", A: "left", D: "right",
+};
+document.addEventListener("keydown", (e) => {
+  if (KEYMAP[e.key]) { e.preventDefault(); tryMove(KEYMAP[e.key]); }
+  else if (e.key === "z" || e.key === "Z") undo();
+  else if (e.key === "r" || e.key === "R") loadLevel(levelIdx);
+});
+document.querySelectorAll("#dpad button").forEach(b =>
+  b.addEventListener("click", () => tryMove(b.dataset.dir)));
+document.getElementById("undoBtn").addEventListener("click", undo);
+document.getElementById("resetBtn").addEventListener("click", () => loadLevel(levelIdx));
+document.getElementById("prevBtn").addEventListener("click", () => { if (levelIdx > 0) loadLevel(--levelIdx); });
+document.getElementById("nextBtn").addEventListener("click", () => { if (levelIdx < LEVELS.length - 1) loadLevel(++levelIdx); });
+
+// スワイプ操作
+let touchStart = null;
+cv.addEventListener("touchstart", (e) => { touchStart = [e.touches[0].clientX, e.touches[0].clientY]; }, { passive: true });
+cv.addEventListener("touchend", (e) => {
+  if (!touchStart) return;
+  const dx = e.changedTouches[0].clientX - touchStart[0];
+  const dy = e.changedTouches[0].clientY - touchStart[1];
+  if (Math.max(Math.abs(dx), Math.abs(dy)) > 24)
+    tryMove(Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? "right" : "left") : (dy > 0 ? "down" : "up"));
+  touchStart = null;
+}, { passive: true });
+
+loadLevel(0);
+</script>
+</body>
+</html>
