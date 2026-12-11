@@ -178,8 +178,8 @@
         田植え機は下の<b>入口</b>の外からスタート。田んぼに入って田植えし、終わったら<b>出口</b>から出るとスコア確定です。畦道と池には入れません。
       </div></div>
       <div class="tut-step"><div class="tut-icon">🕹️</div><div>
-        <span class="pc-only"><kbd>↑</kbd><kbd>↓</kbd><kbd>←</kbd><kbd>→</kbd> / <kbd>WASD</kbd> を押しっぱなしで自由に走行します。</span>
-        <span class="sp-only">田んぼをドラッグ（ジョイスティック）か、方向ボタンの長押しで自由に走行します。</span>
+        <span class="pc-only"><kbd>↑</kbd><kbd>↓</kbd>（<kbd>W</kbd><kbd>S</kbd>）で前進・後退、<kbd>←</kbd><kbd>→</kbd>（<kbd>A</kbd><kbd>D</kbd>）がハンドルです。車のように操作します。</span>
+        <span class="sp-only">田んぼをドラッグ（上下＝前後、左右＝ハンドル）か、方向ボタンの長押しで走行します。▲▼が前進・後退、◀▶がハンドルです。</span>
       </div></div>
       <div class="tut-step"><div class="tut-icon">🌱</div><div>
         <span class="pc-only"><kbd>Space</kbd></span><span class="sp-only">「植付をON」ボタン</span>で<b>植付モード</b>にすると、走った後ろに3列で苗が植わります。<b>移動のみモード</b>では植わりません。
@@ -212,7 +212,8 @@ const ctx = cv.getContext("2d");
 
 let levelIdx = 0;
 let W, H, pondSet, fieldW, fieldH, gateInX, gateOutX, totalCoverCells;
-let pos, vel, dispAngle;              // 機体の位置(px)・速度・向き
+let pos, speed, dispAngle;            // 機体の位置(px)・前後速度・向き
+let particles = [];                   // 植付の水しぶき・波紋
 let plantingMode, finished, startedAt, elapsed;
 let seedlings, seedGrid, trampledCount, lastPlantPos;
 let keysHeld = new Set(), joyVec = null, joyOrigin = null, joyNow = null;
@@ -266,7 +267,8 @@ function loadLevel(idx) {
   pondSet = new Set(lv.pond.map(([x, y]) => key(x, y)));
   gateInX = CELL * 1.5; gateOutX = fieldW - CELL * 1.5;
   pos = { x: gateInX, y: fieldH + 42 };       // 入口の外で待機
-  vel = { x: 0, y: 0 }; dispAngle = -Math.PI / 2; // 上向き
+  speed = 0; dispAngle = -Math.PI / 2; // 上向き
+  particles = [];
   plantingMode = false; finished = false;
   startedAt = null; elapsed = 0;
   seedlings = []; seedGrid = new Map(); trampledCount = 0; lastPlantPos = null;
@@ -351,42 +353,104 @@ function finishGame(reason) {
   updateHud();
 }
 
-// ===== 走行（自由移動） =====
-function inputVector() {
-  let dx = 0, dy = 0;
-  if (keysHeld.has("left")) dx -= 1;
-  if (keysHeld.has("right")) dx += 1;
-  if (keysHeld.has("up")) dy -= 1;
-  if (keysHeld.has("down")) dy += 1;
-  if (joyVec) { dx += joyVec.x; dy += joyVec.y; }
-  const len = Math.hypot(dx, dy);
-  return len > 1 ? { x: dx / len, y: dy / len } : { x: dx, y: dy };
-}
-
+// ===== 走行（前後＋ハンドルの車型操作） =====
 function update(dt, now) {
   if (tutorialOpen) return;
-  if (finished) { vel.x *= 0.9; vel.y *= 0.9; }
-  const iv = finished ? { x: 0, y: 0 } : inputVector();
-  const ACCEL = 620, MAXV = 128;
-  vel.x += iv.x * ACCEL * dt; vel.y += iv.y * ACCEL * dt;
-  const damp = Math.exp(-dt * (iv.x || iv.y ? 1.6 : 5.5));
-  vel.x *= damp; vel.y *= damp;
-  const sp = Math.hypot(vel.x, vel.y);
-  if (sp > MAXV) { vel.x *= MAXV / sp; vel.y *= MAXV / sp; }
-  pos.x += vel.x * dt; pos.y += vel.y * dt;
-  if (sp > 14) {
-    const target = Math.atan2(vel.y, vel.x);
-    let diff = ((target - dispAngle + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
-    dispAngle += diff * (1 - Math.exp(-dt * 9));
+  let throttle = 0, steer = 0;
+  if (!finished) {
+    if (keysHeld.has("up")) throttle += 1;
+    if (keysHeld.has("down")) throttle -= 1;
+    if (keysHeld.has("left")) steer -= 1;
+    if (keysHeld.has("right")) steer += 1;
+    if (joyVec) { throttle += -joyVec.y; steer += joyVec.x; }
+    throttle = Math.max(-1, Math.min(1, throttle));
+    steer = Math.max(-1, Math.min(1, steer));
   }
+  const MAX_FWD = 128, MAX_REV = 55;
+  if (throttle !== 0) speed += throttle * 300 * dt;
+  else speed *= Math.exp(-dt * 1.7);                    // 惰性で減速
+  speed = Math.max(-MAX_REV, Math.min(MAX_FWD, speed));
+  if (Math.abs(speed) < 1.5 && throttle === 0) speed = 0;
+  // ハンドル：走っているときだけ曲がれる（後退時は逆に切れる）
+  const steerPower = Math.min(1, Math.abs(speed) / 46);
+  dispAngle += steer * 2.15 * steerPower * Math.sign(speed || 1) * dt;
+  pos.x += Math.cos(dispAngle) * speed * dt;
+  pos.y += Math.sin(dispAngle) * speed * dt;
+  const beforeX = pos.x, beforeY = pos.y;
   collide();
-  if (!startedAt && sp > 20) startedAt = now;
+  if (pos.x !== beforeX || pos.y !== beforeY) speed *= 0.45; // 畦・池に当たったら減速
+  if (!startedAt && Math.abs(speed) > 20) startedAt = now;
   if (startedAt && !finished) elapsed = now - startedAt;
   plantStep(now);
   trampleStep(now);
-  // 出口に到達したら終了
+  updateParticles(dt);
   if (!finished && pos.y > fieldH + 34 && Math.abs(pos.x - gateOutX) < GATE_HALF)
     finishGame("exit");
+}
+
+// 植付アニメーション用パーティクル（水しぶき・波紋）
+function spawnSplash(x, y, now) {
+  for (let i = 0; i < 5; i++) {
+    const a = Math.random() * Math.PI * 2, v = 18 + Math.random() * 42;
+    particles.push({ type: "drop", x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 26,
+                     born: now, life: 420 + Math.random() * 220 });
+  }
+  particles.push({ type: "ripple", x, y, born: now, life: 650 });
+  if (particles.length > 320) particles.splice(0, particles.length - 320);
+}
+function updateParticles(dt) {
+  const now = performance.now();
+  particles = particles.filter(pt => now - pt.born < pt.life);
+  for (const pt of particles) {
+    if (pt.type !== "drop") continue;
+    pt.x += pt.vx * dt; pt.y += pt.vy * dt; pt.vy += 260 * dt;
+  }
+}
+function drawParticles(now) {
+  for (const pt of particles) {
+    const t = (now - pt.born) / pt.life;
+    if (pt.type === "ripple") {
+      ctx.strokeStyle = "rgba(255,255,255," + (0.55 * (1 - t)).toFixed(3) + ")";
+      ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.ellipse(pt.x, pt.y, 4 + t * 15, (4 + t * 15) * 0.6, 0, 0, Math.PI * 2); ctx.stroke();
+    } else {
+      ctx.fillStyle = "rgba(225,248,255," + (0.9 * (1 - t)).toFixed(3) + ")";
+      ctx.fillRect(pt.x - 1.5, pt.y - 1.5, 3, 3);
+    }
+  }
+}
+
+// 植付アームのアニメーション（爪が上下に動いて苗を差し込む）
+function drawPlantingArm(now) {
+  const back = { x: -Math.cos(dispAngle), y: -Math.sin(dispAngle) };
+  const side = { x: -back.y, y: back.x };
+  const moving = Math.abs(speed) > 8;
+  const baseDist = plantingMode ? 27 : 21;      // OFF時はアームが上がって機体に寄る
+  const cx = pos.x + back.x * baseDist, cy = pos.y + back.y * baseDist;
+  // アームのバー
+  ctx.strokeStyle = "#3a3f45"; ctx.lineWidth = 5; ctx.lineCap = "round";
+  ctx.beginPath();
+  ctx.moveTo(cx + side.x * -24, cy + side.y * -24);
+  ctx.lineTo(cx + side.x * 24, cy + side.y * 24);
+  ctx.stroke();
+  ctx.lineCap = "butt";
+  // 3本の植付爪
+  for (let i = 0; i < 3; i++) {
+    const off = [-16, 0, 16][i];
+    const phase = now / 95 + i * 2.1;
+    const dip = plantingMode && moving ? Math.sin(phase) : 0;   // 上下運動
+    const reach = plantingMode ? 7 + dip * 5 : 2;               // 差し込む深さ（後方への伸び）
+    const bx = cx + side.x * off, by = cy + side.y * off;
+    const tx = bx + back.x * reach, ty = by + back.y * reach + (plantingMode ? dip * 2.5 : -3);
+    ctx.strokeStyle = "#22252a"; ctx.lineWidth = 4;
+    ctx.beginPath(); ctx.moveTo(bx, by); ctx.lineTo(tx, ty); ctx.stroke();
+    // 爪先（苗をはさむ部分）
+    ctx.fillStyle = plantingMode ? "#58b368" : "#9aa3ab";
+    ctx.fillRect(tx - 3, ty - 3, 6, 6);
+    // 差し込んだ瞬間の水しぶき
+    if (plantingMode && moving && dip > 0.92 && Math.random() < 0.5)
+      spawnSplash(tx, ty, now);
+  }
 }
 
 function collide() {
@@ -435,6 +499,7 @@ function plantStep(now) {
     if (tooClose) continue;
     const s = { x, y, count: 3, born: now, lastTrample: 0 };
     seedlings.push(s);
+    spawnSplash(x, y, now);
     if (!seedGrid.has(gk)) seedGrid.set(gk, []);
     seedGrid.get(gk).push(s);
   }
@@ -673,9 +738,11 @@ function frame(now) {
   drawField(now);
   drawPondRegion(now);
   drawSeedlings(now);
-  const moving = Math.hypot(vel.x, vel.y) > 14;
+  const moving = Math.abs(speed) > 8;
   const bob = moving ? Math.sin(now / 45) * 0.7 : 0;
   drawMachine(pos.x, pos.y + bob, dispAngle);
+  drawPlantingArm(now);
+  drawParticles(now);
   // モードランプ
   const lx = pos.x, ly = pos.y - 30 + bob;
   ctx.fillStyle = "rgba(22,40,26,0.85)";
