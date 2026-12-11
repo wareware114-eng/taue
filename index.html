@@ -7,56 +7,104 @@
 <style>
   * { margin:0; padding:0; box-sizing:border-box; }
   body {
-    background:#2b4a2f;
-    background-image: radial-gradient(#35603b 15%, transparent 16%), radial-gradient(#35603b 15%, transparent 16%);
-    background-size: 32px 32px; background-position: 0 0, 16px 16px;
     font-family: "Hiragino Maru Gothic ProN", "Hiragino Sans", "Noto Sans JP", sans-serif;
     color:#fff; min-height:100vh; display:flex; flex-direction:column; align-items:center;
-    padding:12px 8px 24px; -webkit-user-select:none; user-select:none; touch-action: manipulation;
+    -webkit-user-select:none; user-select:none; touch-action: manipulation;
   }
-  h1 { font-size: clamp(22px, 6vw, 34px); letter-spacing:.08em; text-shadow: 3px 3px 0 #16281a; }
+  h1 { letter-spacing:.08em; text-shadow: 3px 3px 0 #16281a; }
   h1 .rice { color:#aee97a; }
-  .sub { font-size:13px; opacity:.9; margin:4px 0 10px; text-align:center; line-height:1.6; }
-  #hud {
-    display:flex; gap:8px; flex-wrap:wrap; justify-content:center; margin-bottom:10px;
-  }
+  .sub { opacity:.92; text-align:center; line-height:1.6; }
+  .layout { display:flex; }
+  .game-col { display:flex; flex-direction:column; align-items:center; }
+  #hud { display:flex; gap:8px; flex-wrap:wrap; justify-content:center; }
   .chip {
-    background:#16281a; border:2px solid #6aa84f; border-radius:8px;
-    padding:5px 12px; font-size:14px; min-width:92px; text-align:center;
+    background:rgba(22,40,26,.88); border:2px solid #6aa84f; border-radius:8px;
+    padding:5px 12px; font-size:14px; text-align:center;
   }
   .chip b { color:#ffe066; font-size:16px; }
-  #wrap { position:relative; }
   canvas {
-    background:#7ec8e3; border:4px solid #16281a; border-radius:6px;
+    border:4px solid #16281a; border-radius:8px;
     image-rendering: pixelated; image-rendering: crisp-edges;
-    max-width:94vw; height:auto; display:block; touch-action:none;
+    height:auto; display:block; touch-action:none;
+    box-shadow: 0 10px 28px rgba(0,0,0,.45);
   }
-  #msg {
-    margin:12px 0 4px; min-height:28px; font-size:17px; font-weight:bold; text-align:center;
-    text-shadow:2px 2px 0 #16281a;
-  }
+  #msg { min-height:28px; font-weight:bold; text-align:center; text-shadow:2px 2px 0 #16281a; }
   #msg.win { color:#ffe066; }
   #msg.dead { color:#ff9d9d; }
-  .btns { display:flex; gap:8px; flex-wrap:wrap; justify-content:center; margin-top:8px; }
+  .btns { display:flex; gap:8px; flex-wrap:wrap; justify-content:center; }
   button {
-    font-family:inherit; font-size:15px; font-weight:bold; cursor:pointer;
+    font-family:inherit; font-weight:bold; cursor:pointer;
     background:#6aa84f; color:#fff; border:2px solid #16281a; border-radius:8px;
-    padding:8px 16px; box-shadow:0 3px 0 #16281a;
+    box-shadow:0 3px 0 #16281a;
   }
   button:active { transform:translateY(2px); box-shadow:0 1px 0 #16281a; }
   button.sub2 { background:#4a7fb5; }
   button.warn { background:#b5544a; }
   button:disabled { opacity:.45; cursor:default; }
-  #dpad {
-    margin-top:14px; display:grid; grid-template-columns:repeat(3,56px); grid-template-rows:repeat(3,56px);
-    gap:4px; justify-content:center;
-  }
-  #dpad button { font-size:22px; padding:0; background:#3d6b41; }
+  #dpad { display:grid; gap:5px; justify-content:center; }
+  #dpad button { background:#3d6b41; }
   #dpad .blank { visibility:hidden; }
-  .howto { margin-top:16px; font-size:12.5px; line-height:1.8; opacity:.92; text-align:center; max-width:520px; }
+  .panel {
+    background:rgba(22,40,26,.82); border:2px solid #6aa84f; border-radius:12px;
+    line-height:1.85;
+  }
+  .panel h2 { font-size:16px; color:#aee97a; margin-bottom:6px; }
+  .legend { list-style:none; }
+  .legend li { display:flex; align-items:center; gap:8px; }
+  .sw { width:18px; height:18px; border:2px solid #16281a; border-radius:4px; flex:none; }
+  .sw-water { background:linear-gradient(180deg,#bfe6f5,#7ec8e3); }
+  .sw-rice  { background:linear-gradient(180deg,#aee97a,#58b368); }
+  .sw-pond  { background:linear-gradient(180deg,#57b6dd,#2f7fb8); }
+  .sw-levee { background:linear-gradient(180deg,#7fbf4d,#4a7c2f); }
   kbd {
     background:#16281a; border:1px solid #6aa84f; border-bottom-width:3px; border-radius:4px;
     padding:0 6px; font-family:inherit; font-size:12px;
+  }
+
+  /* ===== スマホ（〜859px）：縦積み・大きな方向ボタン・スワイプ前提 ===== */
+  @media (max-width: 859px) {
+    body {
+      background:#2b4a2f;
+      background-image: radial-gradient(#35603b 15%, transparent 16%), radial-gradient(#35603b 15%, transparent 16%);
+      background-size: 32px 32px; background-position: 0 0, 16px 16px;
+      padding:10px 6px 22px;
+    }
+    h1 { font-size:26px; }
+    .sub { font-size:12.5px; margin:4px 0 10px; }
+    .layout { flex-direction:column; align-items:center; gap:14px; width:100%; }
+    .game-col { width:100%; }
+    #hud { margin-bottom:10px; width:100%; }
+    .chip { flex:1 1 40%; min-width:0; }
+    canvas { width:96vw; }
+    #msg { margin:10px 0 2px; font-size:16px; }
+    .btns { margin-top:6px; width:96vw; }
+    .btns button { flex:1 1 40%; font-size:15px; padding:11px 6px; }
+    #dpad { margin-top:14px; grid-template-columns:repeat(3,72px); grid-template-rows:repeat(3,64px); }
+    #dpad button { font-size:26px; padding:0; border-radius:12px; }
+    .panel { width:96vw; padding:14px 16px; font-size:13.5px; }
+    .pc-only { display:none; }
+  }
+
+  /* ===== PC（860px〜）：横並び・大きな田んぼ・サイドパネル・キー操作 ===== */
+  @media (min-width: 860px) {
+    body {
+      background:
+        linear-gradient(180deg, #9fd8ef 0%, #cdeffd 26%, #7fbf4d 26.2%, #4a7c2f 100%);
+      padding:22px 16px 32px;
+    }
+    h1 { font-size:38px; }
+    .sub { font-size:14.5px; margin:6px 0 16px; text-shadow:1px 1px 0 rgba(22,40,26,.55); }
+    .layout { flex-direction:row; align-items:flex-start; gap:22px; }
+    #hud { margin-bottom:12px; }
+    .chip { min-width:104px; }
+    canvas { width:min(660px, 62vw); }
+    #msg { margin:14px 0 4px; font-size:18px; }
+    .btns { margin-top:8px; }
+    .btns button { font-size:15px; padding:9px 18px; }
+    .btns button:hover:not(:disabled) { filter:brightness(1.12); }
+    #dpad { display:none; }              /* PCでは方向ボタンを隠す */
+    .panel { width:272px; padding:18px 20px; font-size:14px; margin-top:52px; }
+    .sp-only { display:none; }
   }
 </style>
 </head>
@@ -65,34 +113,53 @@
   <p class="sub">田植え機を動かして、通ったマスに苗を植えよう。<br>
   <b>一度植えたマスには二度と入れない</b>＝一筆書きで田んぼぜんぶに植えるのがルール！</p>
 
-  <div id="hud">
-    <div class="chip">ステージ <b id="lvName">1</b></div>
-    <div class="chip">植えた苗 <b><span id="planted">0</span>/<span id="total">0</span></b></div>
-    <div class="chip">タイム <b id="time">0:00</b></div>
-    <div class="chip">手数 <b id="moves">0</b></div>
+  <div class="layout">
+    <div class="game-col">
+      <div id="hud">
+        <div class="chip">ステージ <b id="lvName">1</b></div>
+        <div class="chip">植えた苗 <b><span id="planted">0</span>/<span id="total">0</span></b></div>
+        <div class="chip">タイム <b id="time">0:00</b></div>
+        <div class="chip">手数 <b id="moves">0</b></div>
+      </div>
+
+      <canvas id="game" width="528" height="448"></canvas>
+      <div id="msg"></div>
+
+      <div class="btns">
+        <button id="undoBtn">↩ もどる<span class="pc-only"> (Z)</span></button>
+        <button id="resetBtn" class="warn">最初から<span class="pc-only"> (R)</span></button>
+        <button id="prevBtn" class="sub2">◀ 前の田んぼ</button>
+        <button id="nextBtn" class="sub2">次の田んぼ ▶</button>
+      </div>
+
+      <div id="dpad">
+        <span class="blank"></span><button data-dir="up">▲</button><span class="blank"></span>
+        <button data-dir="left">◀</button><button data-dir="down">▼</button><button data-dir="right">▶</button>
+        <span class="blank"></span><span class="blank"></span><span class="blank"></span>
+      </div>
+    </div>
+
+    <aside class="panel">
+      <h2>あそびかた</h2>
+      <p class="pc-only">
+        <kbd>↑</kbd><kbd>↓</kbd><kbd>←</kbd><kbd>→</kbd> / <kbd>WASD</kbd> で移動<br>
+        <kbd>Z</kbd> 1手もどる　<kbd>R</kbd> 最初から<br>
+        移動中に次のキーを押しておくと、止まらずに曲がれます。
+      </p>
+      <p class="sp-only">
+        田んぼをスワイプするか、下の方向ボタンで移動します。
+        移動中に次の方向を押しておくと、止まらずに曲がれます。
+      </p>
+      <p>行き止まりになったら「もどる」か「最初から」でやり直そう。</p>
+      <h2 style="margin-top:12px;">田んぼの見かた</h2>
+      <ul class="legend">
+        <li><span class="sw sw-water"></span>水を張った田んぼ（まだ植えていない）</li>
+        <li><span class="sw sw-rice"></span>苗を植えたマス（もう入れない）</li>
+        <li><span class="sw sw-pond"></span>池（入れない）</li>
+        <li><span class="sw sw-levee"></span>畦道（田んぼのまわり）</li>
+      </ul>
+    </aside>
   </div>
-
-  <div id="wrap"><canvas id="game" width="480" height="400"></canvas></div>
-  <div id="msg"></div>
-
-  <div class="btns">
-    <button id="undoBtn">↩ もどる (Z)</button>
-    <button id="resetBtn" class="warn">最初から (R)</button>
-    <button id="prevBtn" class="sub2">◀ 前の田んぼ</button>
-    <button id="nextBtn" class="sub2">次の田んぼ ▶</button>
-  </div>
-
-  <div id="dpad">
-    <span class="blank"></span><button data-dir="up">▲</button><span class="blank"></span>
-    <button data-dir="left">◀</button><button data-dir="down">▼</button><button data-dir="right">▶</button>
-    <span class="blank"></span><span class="blank"></span><span class="blank"></span>
-  </div>
-
-  <p class="howto">
-    操作： <kbd>↑</kbd><kbd>↓</kbd><kbd>←</kbd><kbd>→</kbd> / <kbd>WASD</kbd> で移動、<kbd>Z</kbd> もどる、<kbd>R</kbd> リセット。<br>
-    スマホはスワイプか方向ボタンでも動かせます。池（青いマス）には入れません。<br>
-    行き止まりになったら「もどる」か「最初から」でやり直そう。
-  </p>
 
 <script>
 "use strict";
@@ -105,12 +172,13 @@ const LEVELS = [
 ];
 
 const CELL = 48;               // 1マスの論理サイズ(px)
+const PAD = 26;                // 畦道（田んぼのまわりの枠）の幅
 const cv = document.getElementById("game");
 const ctx = cv.getContext("2d");
 
 let levelIdx = 0;
 let W, H, pondSet, total;
-let pos, dir, planted, history; // planted: Set("x,y"), history: 移動履歴
+let pos, dir, planted, plantedAt, history; // planted: Set, plantedAt: 植えた時刻
 let animFrom, animTo, animStart; // 移動アニメーション（時刻ベース）
 let moveQueue = [];              // 移動中の入力バッファ
 let dispAngle = 0, targetAngle = 0; // 表示角度（なめらかに回転）
@@ -168,12 +236,13 @@ function loadLevel(idx) {
   pos = { x: lv.start[0], y: lv.start[1] };
   dir = "right";
   planted = new Set([key(pos.x, pos.y)]);
+  plantedAt = new Map([[key(pos.x, pos.y), performance.now() - 1000]]);
   history = [];
   animFrom = { ...pos }; animTo = { ...pos }; animStart = null;
   moveQueue = []; dispAngle = targetAngle = ANG[dir];
   startedAt = null; elapsed = 0; finished = false;
   clearInterval(timerId);
-  cv.width = W * CELL; cv.height = H * CELL;
+  cv.width = W * CELL + PAD * 2; cv.height = H * CELL + PAD * 2;
   document.getElementById("lvName").textContent = lv.name;
   document.getElementById("total").textContent = total;
   document.getElementById("prevBtn").disabled = idx === 0;
@@ -220,7 +289,7 @@ function doMove(name) {
   }
   animFrom = { ...pos }; animTo = { x: nx, y: ny }; animStart = performance.now();
   pos = { x: nx, y: ny };
-  planted.add(key(nx, ny));
+  planted.add(key(nx, ny)); plantedAt.set(key(nx, ny), performance.now());
   history.push(name);
   updateHud();
   if (planted.size === total) {
@@ -240,47 +309,147 @@ function doMove(name) {
 function undo() {
   if (!history.length) return;
   const last = history.pop();
-  planted.delete(key(pos.x, pos.y));
+  planted.delete(key(pos.x, pos.y)); plantedAt.delete(key(pos.x, pos.y));
   pos = { x: pos.x - DIRS[last][0], y: pos.y - DIRS[last][1] };
   dir = last;
   animFrom = { ...pos }; animTo = { ...pos }; animStart = null;
   moveQueue = []; dispAngle = targetAngle = ANG[dir];
   finished = false;
   setMsg("", "");
-  updateHud(); draw(performance.now());
+  updateHud();
 }
 
 // ===== 描画 =====
-function drawPond(x, y) {
-  const px = x * CELL, py = y * CELL;
-  ctx.fillStyle = "#57b6dd"; ctx.fillRect(px, py, CELL, CELL);
-  ctx.fillStyle = "#8fd4ef";
-  ctx.fillRect(px + 6, py + 10, 14, 4); ctx.fillRect(px + 26, py + 28, 14, 4);
-  ctx.fillStyle = "#3f97c4";
-  ctx.fillRect(px + 20, py + 20, 12, 4); ctx.fillRect(px + 4, py + 34, 10, 4);
+// マスごとに決まる疑似乱数（泥の斑点などの配置用）
+function hash(x, y, i) {
+  let n = (x * 374761393 + y * 668265263 + i * 974634211) % 4294967296;
+  n = (n ^ (n >> 13)) * 1274126177 % 4294967296;
+  return ((n ^ (n >> 16)) >>> 0) / 4294967296;
 }
 
-function drawCell(x, y) {
+// 畦道（田んぼのまわりの草の枠＋土の小道）
+function drawLevee(now) {
+  ctx.fillStyle = "#4a7c2f"; ctx.fillRect(0, 0, cv.width, cv.height);
+  ctx.fillStyle = "#5d9440"; ctx.fillRect(3, 3, cv.width - 6, cv.height - 6);
+  // 草のドット（風で少し揺れる）
+  for (let i = 0; i < 90; i++) {
+    const gx = hash(i, 7, 1) * cv.width, gy = hash(i, 13, 2) * cv.height;
+    if (gx > PAD - 8 && gx < cv.width - PAD + 8 && gy > PAD - 8 && gy < cv.height - PAD + 8) continue;
+    const sway = Math.sin(now / 700 + i) * 1.2;
+    ctx.fillStyle = i % 3 ? "#7fbf4d" : "#aee97a";
+    ctx.fillRect(gx + sway, gy, 2, 5);
+  }
+  // 土の小道（田んぼの縁）
+  ctx.strokeStyle = "#8a6b48"; ctx.lineWidth = 9;
+  ctx.strokeRect(PAD - 5, PAD - 5, W * CELL + 10, H * CELL + 10);
+  ctx.strokeStyle = "#6e5436"; ctx.lineWidth = 2;
+  ctx.strokeRect(PAD - 1, PAD - 1, W * CELL + 2, H * CELL + 2);
+  // 畦道の小花
+  for (let i = 0; i < 14; i++) {
+    const fx = hash(i, 21, 3) * cv.width, fy = hash(i, 29, 4) * cv.height;
+    if (fx > PAD - 10 && fx < cv.width - PAD + 10 && fy > PAD - 10 && fy < cv.height - PAD + 10) continue;
+    ctx.fillStyle = i % 2 ? "#ffd6e8" : "#fff3a6";
+    ctx.fillRect(fx, fy, 4, 4);
+    ctx.fillStyle = "#e88bb0"; ctx.fillRect(fx + 1, fy + 1, 2, 2);
+  }
+}
+
+// 池：深さのグラデーション風の帯・波紋・睡蓮・葦
+function drawPond(x, y, now) {
+  const px = x * CELL, py = y * CELL;
+  ctx.fillStyle = "#2f7fb8"; ctx.fillRect(px, py, CELL, CELL);
+  ctx.fillStyle = "#3f97c4"; ctx.fillRect(px, py, CELL, CELL * 0.62);
+  ctx.fillStyle = "#57b6dd"; ctx.fillRect(px, py, CELL, CELL * 0.34);
+  // きらめき
+  ctx.fillStyle = "rgba(255,255,255,0.55)";
+  const tw = Math.sin(now / 500 + x * 2 + y * 3) * 4;
+  ctx.fillRect(px + 8 + tw, py + 9, 12, 3);
+  ctx.fillRect(px + 26 - tw, py + 30, 10, 3);
+  // 波紋（広がって消える輪）
+  const cx = px + 14 + hash(x, y, 5) * 20, cy = py + 14 + hash(x, y, 6) * 20;
+  const rr = ((now / 28 + hash(x, y, 7) * 60) % 26);
+  ctx.strokeStyle = "rgba(255,255,255," + (0.5 * (1 - rr / 26)).toFixed(3) + ")";
+  ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.arc(cx, cy, rr, 0, Math.PI * 2); ctx.stroke();
+  // 睡蓮の葉
+  const lx = px + 30, ly = py + 14 + Math.sin(now / 900 + x) * 1.5;
+  ctx.fillStyle = "#3e9e4f";
+  ctx.beginPath(); ctx.arc(lx, ly, 8, 0.5, Math.PI * 2 - 0.5); ctx.lineTo(lx, ly); ctx.fill();
+  ctx.fillStyle = "#ffd6e8"; ctx.fillRect(lx - 2, ly - 6, 5, 5);
+  // 葦（池のふち）
+  for (let i = 0; i < 4; i++) {
+    const rx = px + 4 + i * 5, sway = Math.sin(now / 600 + i + x) * 1.5;
+    ctx.fillStyle = "#2e7d32"; ctx.fillRect(rx + sway, py + CELL - 16, 2, 16);
+    ctx.fillStyle = "#8a5a2b"; ctx.fillRect(rx + sway - 1, py + CELL - 21, 4, 6);
+  }
+}
+
+// 苗の株（成長アニメーション付き）
+function drawSprout(cx, cy, scale) {
+  if (scale <= 0) return;
+  const h = 13 * scale;
+  ctx.fillStyle = "rgba(40,60,30,0.35)";           // 水面の影
+  ctx.fillRect(cx - 6 * scale, cy + 3, 12 * scale, 3);
+  ctx.fillStyle = "#2e7d32";
+  ctx.fillRect(cx - 1.5, cy - h * 0.45, 3, h * 0.55); // 茎
+  ctx.fillStyle = "#58b368";
+  ctx.fillRect(cx - 9 * scale, cy - h, 8 * scale, 4.5 * scale);       // 左の葉
+  ctx.fillRect(cx + 1 * scale, cy - h, 8 * scale, 4.5 * scale);       // 右の葉
+  ctx.fillRect(cx - 2.5 * scale, cy - h - 4 * scale, 5 * scale, 5 * scale); // 中央の葉
+  ctx.fillStyle = "#aee97a";
+  ctx.fillRect(cx - 7 * scale, cy - h + 1, 3 * scale, 2);
+  ctx.fillRect(cx + 3 * scale, cy - h + 1, 3 * scale, 2);
+}
+
+function drawCell(x, y, now) {
   const px = x * CELL, py = y * CELL;
   const isPlanted = planted.has(key(x, y));
-  // 水田の土台（市松模様でドット感を出す）
-  ctx.fillStyle = (x + y) % 2 ? "#8a6b48" : "#96754e";
+  // 泥（市松＋斑点で質感を出す）
+  ctx.fillStyle = (x + y) % 2 ? "#7d5f3e" : "#8a6b48";
   ctx.fillRect(px, py, CELL, CELL);
-  ctx.fillStyle = "rgba(140,200,230,0.35)"; // 水の膜
+  for (let i = 0; i < 7; i++) {
+    ctx.fillStyle = i % 2 ? "rgba(60,40,20,0.35)" : "rgba(180,150,110,0.35)";
+    ctx.fillRect(px + hash(x, y, i) * 42, py + hash(y, x, i + 9) * 42, 4, 3);
+  }
+  // 水：空を映す明るい帯＋ゆらめくきらめき
+  ctx.fillStyle = isPlanted ? "rgba(120,190,225,0.30)" : "rgba(150,215,245,0.48)";
   ctx.fillRect(px, py, CELL, CELL);
-  ctx.strokeStyle = "rgba(60,40,20,0.45)";
+  ctx.fillStyle = "rgba(220,245,255,0.20)";
+  ctx.fillRect(px, py, CELL, 13);
+  const tw = Math.sin(now / 650 + x * 1.7 + y * 2.3);
+  if (tw > 0.25) {
+    ctx.fillStyle = "rgba(255,255,255," + (0.35 * tw).toFixed(3) + ")";
+    ctx.fillRect(px + 6 + hash(x, y, 20) * 24, py + 8 + hash(x, y, 21) * 26, 11, 3);
+  }
+  ctx.strokeStyle = "rgba(60,40,20,0.40)"; ctx.lineWidth = 1;
   ctx.strokeRect(px + 0.5, py + 0.5, CELL - 1, CELL - 1);
   if (isPlanted) {
-    // 苗（ドット絵の双葉）
-    const cx = px + CELL / 2, cy = py + CELL / 2;
-    ctx.fillStyle = "#2e7d32";
-    ctx.fillRect(cx - 2, cy - 2, 4, 10);          // 茎
-    ctx.fillStyle = "#58b368";
-    ctx.fillRect(cx - 9, cy - 10, 8, 5);          // 左の葉
-    ctx.fillRect(cx + 1, cy - 10, 8, 5);          // 右の葉
-    ctx.fillStyle = "#aee97a";
-    ctx.fillRect(cx - 7, cy - 9, 3, 2); ctx.fillRect(cx + 3, cy - 9, 3, 2);
+    // 植えてから少しずつ大きくなる（3株）
+    const age = Math.min(1, (now - (plantedAt.get(key(x, y)) || 0)) / 450);
+    const grow = 1 - Math.pow(1 - age, 3);
+    drawSprout(px + 13, py + 16, grow);
+    drawSprout(px + 35, py + 14, grow * 0.9);
+    drawSprout(px + 24, py + 36, grow);
   }
+}
+
+// 雲の影とトンボ（田んぼの空気感）
+function drawAmbient(now) {
+  const span = cv.width + 340;
+  const cx = ((now / 55) % span) - 170;
+  ctx.fillStyle = "rgba(30,60,40,0.13)";
+  ctx.beginPath(); ctx.ellipse(cx, cv.height * 0.32, 120, 34, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.ellipse(cx + 70, cv.height * 0.38, 80, 26, 0, 0, Math.PI * 2); ctx.fill();
+  // トンボ（赤とんぼ）
+  const tx = cv.width / 2 + Math.sin(now / 1600) * cv.width * 0.36;
+  const ty = cv.height / 2 + Math.sin(now / 950) * cv.height * 0.30;
+  const flap = Math.sin(now / 40) * 3;
+  ctx.fillStyle = "rgba(255,255,255,0.75)";
+  ctx.fillRect(tx - 11, ty - 3 - flap, 10, 3);
+  ctx.fillRect(tx + 1, ty - 3 - flap, 10, 3);
+  ctx.fillStyle = "#d8402e";
+  ctx.fillRect(tx - 1, ty - 2, 3, 13);
+  ctx.fillRect(tx - 2, ty - 5, 5, 4);
 }
 
 function drawMachine(cx, cy, angle) {
@@ -309,9 +478,12 @@ function draw(now) {
     if (moveQueue.length && !finished) doMove(moveQueue.shift());
   }
   ctx.clearRect(0, 0, cv.width, cv.height);
+  drawLevee(now);
+  ctx.save();
+  ctx.translate(PAD, PAD);
   for (let y = 0; y < H; y++)
     for (let x = 0; x < W; x++)
-      pondSet.has(key(x, y)) ? drawPond(x, y) : drawCell(x, y);
+      pondSet.has(key(x, y)) ? drawPond(x, y, now) : drawCell(x, y, now);
 
   // 位置：時刻ベース＋smoothstepイージングでなめらかに
   let t = animStart === null ? 1 : Math.min(1, (now - animStart) / ANIM_MS);
@@ -326,6 +498,8 @@ function draw(now) {
 
   const bob = animStart === null ? 0 : Math.sin(now / 45) * 0.7; // 走行中の小さな振動
   drawMachine(ex * CELL + CELL / 2, ey * CELL + CELL / 2 + bob, dispAngle);
+  ctx.restore();
+  drawAmbient(now);
 }
 
 // ===== 入力 =====
