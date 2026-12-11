@@ -90,7 +90,27 @@
     .pc-only { display:none; }
   }
 
-  /* ===== PC（860px〜）：横並び・大きな田んぼ・サイドパネル・キー操作 ===== */
+  /* チュートリアル（プレイ画面には説明を出さず、オーバーレイで表示） */
+  #tutorial {
+    position:fixed; inset:0; z-index:50; display:flex; align-items:center; justify-content:center;
+    background:rgba(10,25,14,.72); padding:16px;
+  }
+  #tutorial.hidden { display:none; }
+  .tut-card {
+    background:#fdfdf5; color:#22331f; border:4px solid #16281a; border-radius:16px;
+    max-width:560px; width:100%; max-height:92vh; overflow-y:auto; padding:22px 24px;
+    box-shadow:0 16px 40px rgba(0,0,0,.5); line-height:1.75; font-size:14.5px;
+  }
+  .tut-card h2 { font-size:22px; text-align:center; margin-bottom:12px; color:#2e7d32; }
+  .tut-step { display:flex; gap:12px; margin:12px 0; align-items:flex-start; }
+  .tut-icon { font-size:26px; flex:none; width:40px; text-align:center; }
+  .tut-card kbd { background:#eef3e6; border-color:#6aa84f; color:#22331f; }
+  #tutStart {
+    display:block; margin:18px auto 4px; font-size:18px; padding:12px 42px;
+    background:#2e9e4f; border-radius:12px;
+  }
+
+  /* ===== PC（860px〜）：画面に収める（スクロールなし） ===== */
   @media (min-width: 860px) {
     body {
       background:
@@ -99,24 +119,23 @@
     }
     h1 { font-size:38px; }
     .sub { font-size:14.5px; margin:6px 0 16px; text-shadow:1px 1px 0 rgba(22,40,26,.55); }
-    .layout { flex-direction:row; align-items:flex-start; gap:22px; }
+    body { height:100vh; overflow:hidden; }
+    .layout { flex-direction:column; align-items:center; }
     #hud { margin-bottom:12px; }
     .chip { min-width:104px; }
-    canvas { width:min(660px, 62vw); }
+    canvas { width:auto; } /* 表示サイズはJSで画面に合わせて調整 */
     #msg { margin:14px 0 4px; font-size:18px; }
     .btns { margin-top:8px; }
     .btns button { font-size:15px; padding:9px 18px; }
     .btns button:hover:not(:disabled) { filter:brightness(1.12); }
     #dpad { display:none; }              /* PCでは方向ボタンを隠す */
-    .panel { width:272px; padding:18px 20px; font-size:14px; margin-top:52px; }
+    .panel { display:none; }
     .sp-only { display:none; }
   }
 </style>
 </head>
 <body>
   <h1>🌾 たうえ！ <span class="rice">自由走行 田植え</span></h1>
-  <p class="sub">入口から田んぼに入って、自由に走って苗を植え、出口から出よう。<br>
-  植えた苗の上を通ると<b>踏みつけて本数が減る</b>ので、走るルートが大事！</p>
 
   <div class="layout">
     <div class="game-col">
@@ -137,6 +156,7 @@
         <button id="finishBtn" class="sub2">🏁 リタイアしてスコア</button>
       </div>
       <div class="btns">
+        <button id="tutBtn" class="sub2">📖 チュートリアル</button>
         <button id="resetBtn" class="warn">最初から<span class="pc-only"> (R)</span></button>
         <button id="prevBtn" class="sub2">◀ 前の田んぼ</button>
         <button id="nextBtn" class="sub2">次の田んぼ ▶</button>
@@ -149,26 +169,29 @@
       </div>
     </div>
 
-    <aside class="panel">
-      <h2>あそびかた</h2>
-      <p class="pc-only">
-        <kbd>↑</kbd><kbd>↓</kbd><kbd>←</kbd><kbd>→</kbd> / <kbd>WASD</kbd> を<b>押しっぱなし</b>で自由に走行<br>
-        <kbd>Space</kbd> 植付ON/OFF切替　<kbd>R</kbd> 最初から
-      </p>
-      <p class="sp-only">
-        田んぼを<b>ドラッグ</b>するとジョイスティックで自由に走れます。方向ボタンの長押しでもOK。
-        「植付をON」ボタンで植付モードを切り替えます。
-      </p>
-      <p>下の<b>入口</b>から入って田植えし、終わったら<b>出口</b>から出るとスコア確定です。</p>
-      <p><b>植付モード</b>で走ると後ろに3列で苗が植わります。<b>移動のみモード</b>では植わりません。どちらのモードでも、植えた苗の上を通ると踏みつけて本数が減り、0本になると消えてしまいます。額縁植えや列植えで、踏まないルートを考えよう。</p>
-      <h2 style="margin-top:12px;">田んぼの見かた</h2>
-      <ul class="legend">
-        <li><span class="sw sw-water"></span>水を張った田んぼ</li>
-        <li><span class="sw sw-rice"></span>苗（踏むと小さく・黄色く）</li>
-        <li><span class="sw sw-pond"></span>池（入れない）</li>
-        <li><span class="sw sw-levee"></span>畦道と入口・出口</li>
-      </ul>
-    </aside>
+  </div>
+
+  <div id="tutorial">
+    <div class="tut-card">
+      <h2>🌾 たうえ！ あそびかた</h2>
+      <div class="tut-step"><div class="tut-icon">🚪</div><div>
+        田植え機は下の<b>入口</b>の外からスタート。田んぼに入って田植えし、終わったら<b>出口</b>から出るとスコア確定です。畦道と池には入れません。
+      </div></div>
+      <div class="tut-step"><div class="tut-icon">🕹️</div><div>
+        <span class="pc-only"><kbd>↑</kbd><kbd>↓</kbd><kbd>←</kbd><kbd>→</kbd> / <kbd>WASD</kbd> を押しっぱなしで自由に走行します。</span>
+        <span class="sp-only">田んぼをドラッグ（ジョイスティック）か、方向ボタンの長押しで自由に走行します。</span>
+      </div></div>
+      <div class="tut-step"><div class="tut-icon">🌱</div><div>
+        <span class="pc-only"><kbd>Space</kbd></span><span class="sp-only">「植付をON」ボタン</span>で<b>植付モード</b>にすると、走った後ろに3列で苗が植わります。<b>移動のみモード</b>では植わりません。
+      </div></div>
+      <div class="tut-step"><div class="tut-icon">⚠️</div><div>
+        植えた苗の上を通ると<b>踏みつけて本数が減り</b>、0本で消えてしまいます。額縁植えや列植えで、踏まないルートを考えましょう。
+      </div></div>
+      <div class="tut-step"><div class="tut-icon">🏆</div><div>
+        スコアは「苗の本数×10 ＋ カバー率1%×20 − 踏みつけ1回5点」。カバー率でランク（S〜D）が付きます。
+      </div></div>
+      <button id="tutStart">はじめる</button>
+    </div>
   </div>
 
 <script>
@@ -193,6 +216,7 @@ let pos, vel, dispAngle;              // 機体の位置(px)・速度・向き
 let plantingMode, finished, startedAt, elapsed;
 let seedlings, seedGrid, trampledCount, lastPlantPos;
 let keysHeld = new Set(), joyVec = null, joyOrigin = null, joyNow = null;
+let tutorialOpen = true;
 let rafId = null, lastNow = 0, hudTimer = 0;
 
 const key = (x, y) => x + "," + y;
@@ -252,6 +276,7 @@ function loadLevel(idx) {
     for (let cx = 0; cx < fieldW / COVER_CELL; cx++)
       if (!inPondPx(cx * COVER_CELL + 12, cy * COVER_CELL + 12)) totalCoverCells++;
   cv.width = fieldW + PAD * 2; cv.height = fieldH + PAD + PAD_B;
+  fitCanvas();
   document.getElementById("lvName").textContent = lv.name;
   document.getElementById("prevBtn").disabled = idx === 0;
   document.getElementById("nextBtn").disabled = idx === LEVELS.length - 1;
@@ -259,6 +284,20 @@ function loadLevel(idx) {
   updateHud();
   if (rafId === null) { lastNow = performance.now(); rafId = requestAnimationFrame(frame); }
 }
+
+// PCではスクロールせず画面に収まる大きさに、スマホでは画面幅いっぱいに
+function fitCanvas() {
+  if (window.innerWidth >= 860) {
+    const availW = Math.min(720, window.innerWidth - 60);
+    const availH = window.innerHeight - 235; // タイトル・HUD・ボタン・メッセージ分
+    const scale = Math.min(availW / cv.width, availH / cv.height);
+    cv.style.width = Math.floor(cv.width * scale) + "px";
+    cv.style.height = Math.floor(cv.height * scale) + "px";
+  } else {
+    cv.style.width = ""; cv.style.height = "";
+  }
+}
+window.addEventListener("resize", fitCanvas);
 
 function setMsg(text, cls) {
   const m = document.getElementById("msg");
@@ -325,9 +364,10 @@ function inputVector() {
 }
 
 function update(dt, now) {
+  if (tutorialOpen) return;
   if (finished) { vel.x *= 0.9; vel.y *= 0.9; }
   const iv = finished ? { x: 0, y: 0 } : inputVector();
-  const ACCEL = 950, MAXV = 205;
+  const ACCEL = 620, MAXV = 128;
   vel.x += iv.x * ACCEL * dt; vel.y += iv.y * ACCEL * dt;
   const damp = Math.exp(-dt * (iv.x || iv.y ? 1.6 : 5.5));
   vel.x *= damp; vel.y *= damp;
@@ -460,33 +500,86 @@ function drawLevee(now) {
   }
 }
 
-// 池：深さのグラデーション風の帯・波紋・睡蓮・葦
-function drawPond(x, y, now) {
-  const px = x * CELL, py = y * CELL;
-  ctx.fillStyle = "#2f7fb8"; ctx.fillRect(px, py, CELL, CELL);
-  ctx.fillStyle = "#3f97c4"; ctx.fillRect(px, py, CELL, CELL * 0.62);
-  ctx.fillStyle = "#57b6dd"; ctx.fillRect(px, py, CELL, CELL * 0.34);
-  // きらめき
+// 田んぼ全体をマス目なしで描く（連続した水面・泥の質感）
+function drawField(now) {
+  ctx.fillStyle = "#84643f"; ctx.fillRect(0, 0, fieldW, fieldH);
+  // 泥の濃淡パッチ
+  for (let i = 0; i < 26; i++) {
+    const x = hash(i, 31, 1) * fieldW, y = hash(i, 37, 2) * fieldH;
+    const r = 34 + hash(i, 41, 3) * 70;
+    ctx.fillStyle = i % 2 ? "rgba(110,82,50,0.35)" : "rgba(160,128,88,0.30)";
+    ctx.beginPath(); ctx.ellipse(x, y, r, r * 0.55, hash(i, 43, 4), 0, Math.PI * 2); ctx.fill();
+  }
+  // 泥の斑点
+  for (let i = 0; i < 240; i++) {
+    ctx.fillStyle = i % 2 ? "rgba(60,40,20,0.30)" : "rgba(190,160,118,0.30)";
+    ctx.fillRect(hash(i, 47, 5) * fieldW, hash(i, 53, 6) * fieldH, 4, 3);
+  }
+  // 水：空を映す膜と明るい帯
+  ctx.fillStyle = "rgba(150,215,245,0.42)"; ctx.fillRect(0, 0, fieldW, fieldH);
+  ctx.fillStyle = "rgba(225,248,255,0.20)"; ctx.fillRect(0, 0, fieldW, fieldH * 0.30);
+  ctx.fillStyle = "rgba(225,248,255,0.10)"; ctx.fillRect(0, fieldH * 0.30, fieldW, fieldH * 0.22);
+  // ゆらめくきらめき（水面の波）
+  for (let i = 0; i < 30; i++) {
+    const y = hash(i, 59, 7) * fieldH;
+    const x = hash(i, 61, 8) * fieldW + Math.sin(now / 800 + i * 1.7) * 9;
+    const tw = Math.sin(now / 620 + i * 2.3);
+    if (tw <= 0.15) continue;
+    ctx.fillStyle = "rgba(255,255,255," + (0.30 * tw).toFixed(3) + ")";
+    ctx.fillRect(x, y, 14 + hash(i, 67, 9) * 16, 3);
+  }
+}
+
+// 池（ひと続きの水域として、丸みのある形で描く）
+function drawPondRegion(now) {
+  if (!pondSet.size) return;
+  let minX = 1e9, minY = 1e9, maxX = -1, maxY = -1;
+  for (const k of pondSet) {
+    const [cx, cy] = k.split(",").map(Number);
+    minX = Math.min(minX, cx); minY = Math.min(minY, cy);
+    maxX = Math.max(maxX, cx); maxY = Math.max(maxY, cy);
+  }
+  const x0 = minX * CELL, y0 = minY * CELL;
+  const w = (maxX - minX + 1) * CELL, h = (maxY - minY + 1) * CELL, r = 26;
+  const path = () => {
+    ctx.beginPath();
+    ctx.moveTo(x0 + r, y0);
+    ctx.arcTo(x0 + w, y0, x0 + w, y0 + h, r);
+    ctx.arcTo(x0 + w, y0 + h, x0, y0 + h, r);
+    ctx.arcTo(x0, y0 + h, x0, y0, r);
+    ctx.arcTo(x0, y0, x0 + w, y0, r);
+    ctx.closePath();
+  };
+  ctx.save(); path(); ctx.clip();
+  ctx.fillStyle = "#2f7fb8"; ctx.fillRect(x0, y0, w, h);
+  ctx.fillStyle = "#3f97c4"; ctx.fillRect(x0, y0, w, h * 0.62);
+  ctx.fillStyle = "#57b6dd"; ctx.fillRect(x0, y0, w, h * 0.34);
   ctx.fillStyle = "rgba(255,255,255,0.55)";
-  const tw = Math.sin(now / 500 + x * 2 + y * 3) * 4;
-  ctx.fillRect(px + 8 + tw, py + 9, 12, 3);
-  ctx.fillRect(px + 26 - tw, py + 30, 10, 3);
-  // 波紋（広がって消える輪）
-  const cx = px + 14 + hash(x, y, 5) * 20, cy = py + 14 + hash(x, y, 6) * 20;
-  const rr = ((now / 28 + hash(x, y, 7) * 60) % 26);
-  ctx.strokeStyle = "rgba(255,255,255," + (0.5 * (1 - rr / 26)).toFixed(3) + ")";
-  ctx.lineWidth = 2;
-  ctx.beginPath(); ctx.arc(cx, cy, rr, 0, Math.PI * 2); ctx.stroke();
-  // 睡蓮の葉
-  const lx = px + 30, ly = py + 14 + Math.sin(now / 900 + x) * 1.5;
+  const tw = Math.sin(now / 500) * 5;
+  ctx.fillRect(x0 + 16 + tw, y0 + 14, 26, 4);
+  ctx.fillRect(x0 + w - 52 - tw, y0 + h - 26, 24, 4);
+  // 波紋
+  for (let i = 0; i < 3; i++) {
+    const cx = x0 + 26 + hash(i, 71, 1) * (w - 52);
+    const cy = y0 + 20 + hash(i, 73, 2) * (h - 40);
+    const rr = (now / 28 + i * 17) % 26;
+    ctx.strokeStyle = "rgba(255,255,255," + (0.5 * (1 - rr / 26)).toFixed(3) + ")";
+    ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.arc(cx, cy, rr, 0, Math.PI * 2); ctx.stroke();
+  }
+  // 睡蓮
+  const lx = x0 + w * 0.68, ly = y0 + h * 0.42 + Math.sin(now / 900) * 1.5;
   ctx.fillStyle = "#3e9e4f";
-  ctx.beginPath(); ctx.arc(lx, ly, 8, 0.5, Math.PI * 2 - 0.5); ctx.lineTo(lx, ly); ctx.fill();
-  ctx.fillStyle = "#ffd6e8"; ctx.fillRect(lx - 2, ly - 6, 5, 5);
-  // 葦（池のふち）
-  for (let i = 0; i < 4; i++) {
-    const rx = px + 4 + i * 5, sway = Math.sin(now / 600 + i + x) * 1.5;
-    ctx.fillStyle = "#2e7d32"; ctx.fillRect(rx + sway, py + CELL - 16, 2, 16);
-    ctx.fillStyle = "#8a5a2b"; ctx.fillRect(rx + sway - 1, py + CELL - 21, 4, 6);
+  ctx.beginPath(); ctx.arc(lx, ly, 11, 0.5, Math.PI * 2 - 0.5); ctx.lineTo(lx, ly); ctx.fill();
+  ctx.fillStyle = "#ffd6e8"; ctx.fillRect(lx - 3, ly - 8, 6, 6);
+  ctx.restore();
+  path();
+  ctx.strokeStyle = "rgba(90,65,40,0.8)"; ctx.lineWidth = 3; ctx.stroke();
+  // 葦（池の下ふち）
+  for (let i = 0; i < Math.floor(w / 18); i++) {
+    const rx = x0 + 8 + i * 18, sway = Math.sin(now / 600 + i) * 1.6;
+    ctx.fillStyle = "#2e7d32"; ctx.fillRect(rx + sway, y0 + h - 18, 2, 18);
+    ctx.fillStyle = "#8a5a2b"; ctx.fillRect(rx + sway - 1, y0 + h - 24, 4, 7);
   }
 }
 
@@ -507,26 +600,6 @@ function drawSprout(cx, cy, scale) {
   ctx.fillRect(cx + 3 * scale, cy - h + 1, 3 * scale, 2);
 }
 
-function drawCell(x, y, now) {
-  const px = x * CELL, py = y * CELL;
-  ctx.fillStyle = (x + y) % 2 ? "#7d5f3e" : "#8a6b48";
-  ctx.fillRect(px, py, CELL, CELL);
-  for (let i = 0; i < 7; i++) {
-    ctx.fillStyle = i % 2 ? "rgba(60,40,20,0.35)" : "rgba(180,150,110,0.35)";
-    ctx.fillRect(px + hash(x, y, i) * 42, py + hash(y, x, i + 9) * 42, 4, 3);
-  }
-  ctx.fillStyle = "rgba(150,215,245,0.48)";
-  ctx.fillRect(px, py, CELL, CELL);
-  ctx.fillStyle = "rgba(220,245,255,0.20)";
-  ctx.fillRect(px, py, CELL, 13);
-  const tw = Math.sin(now / 650 + x * 1.7 + y * 2.3);
-  if (tw > 0.25) {
-    ctx.fillStyle = "rgba(255,255,255," + (0.35 * tw).toFixed(3) + ")";
-    ctx.fillRect(px + 6 + hash(x, y, 20) * 24, py + 8 + hash(x, y, 21) * 26, 11, 3);
-  }
-  ctx.strokeStyle = "rgba(60,40,20,0.40)"; ctx.lineWidth = 1;
-  ctx.strokeRect(px + 0.5, py + 0.5, CELL - 1, CELL - 1);
-}
 
 // 雲の影とトンボ（田んぼの空気感）
 function drawAmbient(now) {
@@ -597,9 +670,8 @@ function frame(now) {
   drawLevee(now);
   ctx.save();
   ctx.translate(PAD, PAD);
-  for (let y = 0; y < H; y++)
-    for (let x = 0; x < W; x++)
-      pondSet.has(key(x, y)) ? drawPond(x, y, now) : drawCell(x, y, now);
+  drawField(now);
+  drawPondRegion(now);
   drawSeedlings(now);
   const moving = Math.hypot(vel.x, vel.y) > 14;
   const bob = moving ? Math.sin(now / 45) * 0.7 : 0;
@@ -647,6 +719,14 @@ document.querySelectorAll("#dpad button").forEach(b => {
   b.addEventListener("pointercancel", off);
 });
 document.getElementById("toggleBtn").addEventListener("click", togglePlant);
+document.getElementById("tutBtn").addEventListener("click", () => {
+  tutorialOpen = true; keysHeld.clear();
+  document.getElementById("tutorial").classList.remove("hidden");
+});
+document.getElementById("tutStart").addEventListener("click", () => {
+  tutorialOpen = false;
+  document.getElementById("tutorial").classList.add("hidden");
+});
 document.getElementById("finishBtn").addEventListener("click", () => finishGame("manual"));
 document.getElementById("resetBtn").addEventListener("click", () => loadLevel(levelIdx));
 document.getElementById("prevBtn").addEventListener("click", () => { if (levelIdx > 0) loadLevel(--levelIdx); });
