@@ -56,6 +56,11 @@
   .sw-rice  { background:linear-gradient(180deg,#aee97a,#58b368); }
   .sw-pond  { background:linear-gradient(180deg,#57b6dd,#2f7fb8); }
   .sw-levee { background:linear-gradient(180deg,#7fbf4d,#4a7c2f); }
+  .chip.mode-on { background:#1e5c2e; border-color:#aee97a; }
+  .chip.mode-off { background:rgba(60,60,60,.88); border-color:#9aa3ab; }
+  #toggleBtn { background:#2e9e4f; font-size:17px; padding:11px 22px; }
+  #toggleBtn.off { background:#6b7278; }
+  #msg { white-space:pre-line; }
   kbd {
     background:#16281a; border:1px solid #6aa84f; border-bottom-width:3px; border-radius:4px;
     padding:0 6px; font-family:inherit; font-size:12px;
@@ -117,14 +122,19 @@
     <div class="game-col">
       <div id="hud">
         <div class="chip">ステージ <b id="lvName">1</b></div>
-        <div class="chip">植えた苗 <b><span id="planted">0</span>/<span id="total">0</span></b></div>
-        <div class="chip">タイム <b id="time">0:00</b></div>
-        <div class="chip">手数 <b id="moves">0</b></div>
+        <div class="chip mode-off" id="modeChip">モード <b id="mode">移動のみ</b></div>
+        <div class="chip">苗 <b><span id="planted">0</span>/<span id="total">0</span>（<span id="cover">0</span>%）</b></div>
+        <div class="chip">燃料 <b id="fuel">0</b></div>
+        <div class="chip">スコア <b id="score">0</b></div>
       </div>
 
       <canvas id="game" width="528" height="448"></canvas>
       <div id="msg"></div>
 
+      <div class="btns">
+        <button id="toggleBtn" class="off">🌱 植付をON<span class="pc-only"> (Space)</span></button>
+        <button id="finishBtn" class="sub2">🏁 終了してスコア<span class="pc-only"> (Enter)</span></button>
+      </div>
       <div class="btns">
         <button id="undoBtn">↩ もどる<span class="pc-only"> (Z)</span></button>
         <button id="resetBtn" class="warn">最初から<span class="pc-only"> (R)</span></button>
@@ -143,14 +153,14 @@
       <h2>あそびかた</h2>
       <p class="pc-only">
         <kbd>↑</kbd><kbd>↓</kbd><kbd>←</kbd><kbd>→</kbd> / <kbd>WASD</kbd> で移動<br>
-        <kbd>Z</kbd> 1手もどる　<kbd>R</kbd> 最初から<br>
-        移動中に次のキーを押しておくと、止まらずに曲がれます。
+        <kbd>Space</kbd> 植付ON/OFF切替　<kbd>Enter</kbd> 終了してスコア<br>
+        <kbd>Z</kbd> 1手もどる　<kbd>R</kbd> 最初から
       </p>
       <p class="sp-only">
-        田んぼをスワイプするか、下の方向ボタンで移動します。
-        移動中に次の方向を押しておくと、止まらずに曲がれます。
+        スワイプか方向ボタンで移動、「植付をON」ボタンで植付モードを切り替えます。
       </p>
-      <p>行き止まりになったら「もどる」か「最初から」でやり直そう。</p>
+      <p><b>植付モード</b>で通ったマスに苗が植わり、<b>移動のみモード</b>では植えずに移動できます（植えたマスも通れます）。実際の田植えのように、外周（点線）を最後に回す<b>額縁植え</b>や、まっすぐな列植えがおすすめです。</p>
+      <p>燃料が尽きるか「終了」を押すとスコア確定。苗のカバー率・まっすぐ植えた連続ボーナス・額縁完成ボーナスで得点し、植えずに移動した分は減点されます。</p>
       <h2 style="margin-top:12px;">田んぼの見かた</h2>
       <ul class="legend">
         <li><span class="sw sw-water"></span>水を張った田んぼ（まだ植えていない）</li>
@@ -184,7 +194,9 @@ let moveQueue = [];              // 移動中の入力バッファ
 let dispAngle = 0, targetAngle = 0; // 表示角度（なめらかに回転）
 let rafId = null;
 const ANIM_MS = 170;             // 1マス移動にかかる時間
-let startedAt, elapsed, timerId, finished;
+let finished;
+let plantingMode, fuelLimit, movesCount, wasteMoves;
+let straightBonus, lastPlantDir, streak;
 
 const key = (x, y) => x + "," + y;
 const inField = (x, y) => x >= 0 && y >= 0 && x < W && y < H;
@@ -235,19 +247,22 @@ function loadLevel(idx) {
   total = W * H - pondSet.size;
   pos = { x: lv.start[0], y: lv.start[1] };
   dir = "right";
-  planted = new Set([key(pos.x, pos.y)]);
-  plantedAt = new Map([[key(pos.x, pos.y), performance.now() - 1000]]);
+  planted = new Set();
+  plantedAt = new Map();
   history = [];
+  plantingMode = false;                 // 最初は移動のみモード
+  fuelLimit = Math.ceil(total * 1.9);   // 燃料＝移動できる回数
+  movesCount = 0; wasteMoves = 0;
+  straightBonus = 0; lastPlantDir = null; streak = 0;
   animFrom = { ...pos }; animTo = { ...pos }; animStart = null;
   moveQueue = []; dispAngle = targetAngle = ANG[dir];
-  startedAt = null; elapsed = 0; finished = false;
-  clearInterval(timerId);
+  finished = false;
   cv.width = W * CELL + PAD * 2; cv.height = H * CELL + PAD * 2;
   document.getElementById("lvName").textContent = lv.name;
   document.getElementById("total").textContent = total;
   document.getElementById("prevBtn").disabled = idx === 0;
   document.getElementById("nextBtn").disabled = idx === LEVELS.length - 1;
-  setMsg("田植え開始！ 矢印キーで動いてみよう", "");
+  setMsg("移動のみモードです。Space（植付ボタン）で植付ONにしてから進もう！", "");
   updateHud();
   if (rafId === null) rafId = requestAnimationFrame(draw); // 常時描画ループ
 }
@@ -257,16 +272,37 @@ function setMsg(text, cls) {
   m.textContent = text; m.className = cls || "";
 }
 
+function perimeterCells() {
+  const cells = [];
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++)
+    if ((x === 0 || y === 0 || x === W - 1 || y === H - 1) && !pondSet.has(key(x, y)))
+      cells.push(key(x, y));
+  return cells;
+}
+function frameComplete() {
+  const cells = perimeterCells();
+  return cells.length > 0 && cells.every(k => planted.has(k));
+}
+function currentScore() {
+  return Math.max(0, planted.size * 100 + straightBonus - wasteMoves * 15
+    + (frameComplete() ? perimeterCells().length * 25 : 0));
+}
 function updateHud() {
   document.getElementById("planted").textContent = planted.size;
-  document.getElementById("moves").textContent = history.length;
-  const s = Math.floor(elapsed / 1000);
-  document.getElementById("time").textContent =
-    Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0");
+  document.getElementById("cover").textContent =
+    total ? Math.round(planted.size / total * 100) : 0;
+  document.getElementById("fuel").textContent = Math.max(0, fuelLimit - movesCount);
+  document.getElementById("score").textContent = currentScore();
+  document.getElementById("mode").textContent = plantingMode ? "🌱 植付中" : "移動のみ";
+  document.getElementById("modeChip").className = "chip " + (plantingMode ? "mode-on" : "mode-off");
+  const tb = document.getElementById("toggleBtn");
+  tb.textContent = plantingMode ? "⏸ 植付をOFF" : "🌱 植付をON";
+  tb.className = plantingMode ? "" : "off";
 }
 
 function canGo(nx, ny) {
-  return inField(nx, ny) && !pondSet.has(key(nx, ny)) && !planted.has(key(nx, ny));
+  // 植えたマスも通れる（池だけ入れない）
+  return inField(nx, ny) && !pondSet.has(key(nx, ny));
 }
 
 function tryMove(name) {
@@ -278,42 +314,89 @@ function tryMove(name) {
   doMove(name);
 }
 
+// 植付モードの切替（Space / ボタン）。ONにした瞬間、その場のマスにも植わる
+function togglePlant(fromQueue) {
+  if (finished) return;
+  if (animStart !== null && !fromQueue) {
+    if (moveQueue.length < 3) moveQueue.push("toggle");
+    return;
+  }
+  plantingMode = !plantingMode;
+  if (plantingMode && !planted.has(key(pos.x, pos.y))) {
+    planted.add(key(pos.x, pos.y));
+    plantedAt.set(key(pos.x, pos.y), performance.now());
+    history.push({ dir: null, plantedHere: true, waste: false, bonusDelta: 0,
+                   prevLastPlantDir: lastPlantDir, prevStreak: streak });
+    lastPlantDir = null; streak = 0;
+  }
+  setMsg(plantingMode ? "🌱 植付モードON" : "移動のみモード（植えずに移動できます）", "");
+  updateHud();
+  if (planted.size === total) finishGame("complete");
+}
+
 function doMove(name) {
+  if (finished) return;
   const [dx, dy] = DIRS[name];
   const nx = pos.x + dx, ny = pos.y + dy;
   dir = name; targetAngle = ANG[name];
   if (!canGo(nx, ny)) return; // 向きだけ変える（回転はなめらかに追従）
-  if (!startedAt) {
-    startedAt = Date.now();
-    timerId = setInterval(() => { elapsed = Date.now() - startedAt; updateHud(); }, 250);
-  }
   animFrom = { ...pos }; animTo = { x: nx, y: ny }; animStart = performance.now();
   pos = { x: nx, y: ny };
-  planted.add(key(nx, ny)); plantedAt.set(key(nx, ny), performance.now());
-  history.push(name);
-  updateHud();
-  if (planted.size === total) {
-    finished = true; clearInterval(timerId);
-    elapsed = Date.now() - startedAt; updateHud();
-    setMsg("🎉 田植え完了！ " + LEVELS[levelIdx].name + " クリア！（" +
-      document.getElementById("time").textContent + " / " + history.length + "手）", "win");
-    if (levelIdx < LEVELS.length - 1)
-      setTimeout(() => setMsg("🎉 クリア！ 「次の田んぼ ▶」で次のステージへ", "win"), 50);
-  } else if (!Object.keys(DIRS).some(d => canGo(pos.x + DIRS[d][0], pos.y + DIRS[d][1]))) {
-    setMsg("💦 行き止まり…！ 「もどる」か「最初から」でやり直そう", "dead");
+  movesCount++;
+  const plantedHere = plantingMode && !planted.has(key(nx, ny));
+  let bonusDelta = 0;
+  const entry = { dir: name, plantedHere, waste: !plantedHere, bonusDelta: 0,
+                  prevLastPlantDir: lastPlantDir, prevStreak: streak };
+  if (plantedHere) {
+    planted.add(key(nx, ny)); plantedAt.set(key(nx, ny), performance.now());
+    if (lastPlantDir === name) { streak++; bonusDelta = 10 * Math.min(streak, 5); }
+    else streak = 0;
+    lastPlantDir = name;
+    straightBonus += bonusDelta; entry.bonusDelta = bonusDelta;
   } else {
-    setMsg("", "");
+    wasteMoves++; lastPlantDir = null; streak = 0;
   }
+  history.push(entry);
+  updateHud();
+  if (planted.size === total) finishGame("complete");
+  else if (movesCount >= fuelLimit) finishGame("fuel");
+}
+
+function finishGame(reason) {
+  if (finished) return;
+  finished = true; moveQueue = [];
+  const cover = total ? planted.size / total : 0;
+  const grade = cover >= 0.98 && wasteMoves <= total * 0.3 ? "S"
+    : cover >= 0.9 ? "A" : cover >= 0.75 ? "B" : cover >= 0.5 ? "C" : "D";
+  const head = reason === "complete" ? "🎉 全マス植付完了！"
+    : reason === "fuel" ? "⛽ 燃料切れ！" : "🏁 田植え終了！";
+  const lines = [
+    head + " ランク " + grade,
+    "苗 " + planted.size + "/" + total + "（" + Math.round(cover * 100) + "%）×100 = " + planted.size * 100 + "点",
+    "まっすぐ連続ボーナス +" + straightBonus + "点",
+  ];
+  if (frameComplete()) lines.push("額縁（外周）完成ボーナス +" + perimeterCells().length * 25 + "点");
+  lines.push("移動のみ減点 -" + wasteMoves * 15 + "点（" + wasteMoves + "回）");
+  lines.push("最終スコア " + currentScore() + "点");
+  setMsg(lines.join(String.fromCharCode(10)), "win");
+  updateHud();
 }
 
 function undo() {
   if (!history.length) return;
   const last = history.pop();
-  planted.delete(key(pos.x, pos.y)); plantedAt.delete(key(pos.x, pos.y));
-  pos = { x: pos.x - DIRS[last][0], y: pos.y - DIRS[last][1] };
-  dir = last;
+  if (last.plantedHere) {
+    planted.delete(key(pos.x, pos.y)); plantedAt.delete(key(pos.x, pos.y));
+  }
+  if (last.dir) {
+    pos = { x: pos.x - DIRS[last.dir][0], y: pos.y - DIRS[last.dir][1] };
+    dir = last.dir; movesCount--;
+    if (last.waste) wasteMoves--;
+  }
+  straightBonus -= last.bonusDelta;
+  lastPlantDir = last.prevLastPlantDir; streak = last.prevStreak;
   animFrom = { ...pos }; animTo = { ...pos }; animStart = null;
-  moveQueue = []; dispAngle = targetAngle = ANG[dir];
+  moveQueue = []; targetAngle = ANG[dir];
   finished = false;
   setMsg("", "");
   updateHud();
@@ -423,6 +506,12 @@ function drawCell(x, y, now) {
   }
   ctx.strokeStyle = "rgba(60,40,20,0.40)"; ctx.lineWidth = 1;
   ctx.strokeRect(px + 0.5, py + 0.5, CELL - 1, CELL - 1);
+  if (!isPlanted && (x === 0 || y === 0 || x === W - 1 || y === H - 1)) {
+    ctx.strokeStyle = "rgba(255,255,255,0.55)"; ctx.lineWidth = 2;
+    ctx.setLineDash([5, 4]);
+    ctx.strokeRect(px + 5, py + 5, CELL - 10, CELL - 10);
+    ctx.setLineDash([]);
+  }
   if (isPlanted) {
     // 植えてから少しずつ大きくなる（3株）
     const age = Math.min(1, (now - (plantedAt.get(key(x, y)) || 0)) / 450);
@@ -475,7 +564,10 @@ function draw(now) {
   // 移動が終わっていたら、ためた入力を次に実行
   if (animStart !== null && now - animStart >= ANIM_MS) {
     animStart = null; animFrom = { ...animTo };
-    if (moveQueue.length && !finished) doMove(moveQueue.shift());
+    if (moveQueue.length && !finished) {
+      const q = moveQueue.shift();
+      q === "toggle" ? togglePlant(true) : doMove(q);
+    }
   }
   ctx.clearRect(0, 0, cv.width, cv.height);
   drawLevee(now);
@@ -498,6 +590,14 @@ function draw(now) {
 
   const bob = animStart === null ? 0 : Math.sin(now / 45) * 0.7; // 走行中の小さな振動
   drawMachine(ex * CELL + CELL / 2, ey * CELL + CELL / 2 + bob, dispAngle);
+  // モードランプ（緑=植付中 / 灰=移動のみ）
+  const lx = ex * CELL + CELL / 2, ly = ey * CELL - 6 + bob;
+  ctx.fillStyle = "rgba(22,40,26,0.85)";
+  ctx.fillRect(lx - 21, ly - 11, 42, 17);
+  ctx.fillStyle = plantingMode ? "#7be382" : "#c8ccd0";
+  ctx.beginPath(); ctx.arc(lx - 12, ly - 2, 4.5, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = "#fff"; ctx.font = "bold 11px sans-serif"; ctx.textAlign = "left";
+  ctx.fillText(plantingMode ? "植付" : "移動", lx - 4, ly + 2);
   ctx.restore();
   drawAmbient(now);
 }
@@ -510,11 +610,15 @@ const KEYMAP = {
 };
 document.addEventListener("keydown", (e) => {
   if (KEYMAP[e.key]) { e.preventDefault(); tryMove(KEYMAP[e.key]); }
+  else if (e.key === " ") { e.preventDefault(); togglePlant(); }
+  else if (e.key === "Enter") finishGame("manual");
   else if (e.key === "z" || e.key === "Z") undo();
   else if (e.key === "r" || e.key === "R") loadLevel(levelIdx);
 });
 document.querySelectorAll("#dpad button").forEach(b =>
   b.addEventListener("click", () => tryMove(b.dataset.dir)));
+document.getElementById("toggleBtn").addEventListener("click", () => togglePlant());
+document.getElementById("finishBtn").addEventListener("click", () => finishGame("manual"));
 document.getElementById("undoBtn").addEventListener("click", undo);
 document.getElementById("resetBtn").addEventListener("click", () => loadLevel(levelIdx));
 document.getElementById("prevBtn").addEventListener("click", () => { if (levelIdx > 0) loadLevel(--levelIdx); });
